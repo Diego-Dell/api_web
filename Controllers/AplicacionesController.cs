@@ -169,7 +169,7 @@ public sealed class AplicacionesController(AppDbContext db) : ControllerBase
             if (dia < tratamiento.Inicio) return ValidacionAplicacion.ErrorResult("La aplicación no puede ser anterior al inicio del tratamiento.");
             if (tratamiento.FechaFin is DateOnly fin && dia > fin)
                 return ValidacionAplicacion.ErrorResult("El tratamiento ya finalizó; no admite nuevas aplicaciones.");
-            if (IndicacionesVetLink.TotalDosis(tratamiento.Frecuencia, tratamiento.Duracion) is int total &&
+            if (IndicacionesVetLink.TotalDosis(tratamiento.Frecuencia, tratamiento.Duracion, tratamiento.Inicio) is int total &&
                 await db.Aplicaciones.CountAsync(x => x.TratamientoId == tratamientoId && !x.Anulado && x.Id != aplicacionId, cancellationToken) >= total)
                 return ValidacionAplicacion.ErrorResult($"El tratamiento ya tiene sus {total} aplicaciones registradas.");
             return new ValidacionAplicacion(null, null, "Tratamiento", tratamiento.Version);

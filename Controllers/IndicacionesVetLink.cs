@@ -6,17 +6,36 @@ namespace ApiWeb.Controllers;
 // 1. Reglas comunes de dosis: unidades permitidas y total de dosis de un tratamiento.
 public static partial class IndicacionesVetLink
 {
-    public static readonly string[] Unidades = ["ml", "mg", "g", "UI", "mg/kg", "ml/kg", "comprimido", "bolo", "pomo"];
+    public static readonly string[] Unidades = ["ml", "L", "mg", "g", "UI", "mg/kg", "ml/kg", "comprimido", "bolo", "pomo"];
 
     public static string? UnidadValida(string? unidad) =>
         Unidades.FirstOrDefault(u => string.Equals(u, unidad?.Trim(), StringComparison.OrdinalIgnoreCase));
 
     // 2. "Cada" en horas ("24 h") y "Duración" en días ("5 días"); "Dosis única" equivale a 1.
-    public static int? TotalDosis(string? frecuencia, string? duracion)
+    public static int? TotalDosis(string? frecuencia, string? duracion, DateOnly inicio)
     {
         if (frecuencia is not null && frecuencia.Contains("única", StringComparison.OrdinalIgnoreCase)) return 1;
+        var horasDuracion = Horas(duracion, 24);
+        if (duracion is not null && duracion.Contains("mes", StringComparison.OrdinalIgnoreCase))
+        {
+            var periodo = DuracionRegex().Match(duracion.Trim());
+            if (!periodo.Success) return null;
+            var cantidad = int.Parse(periodo.Groups[1].Value, CultureInfo.InvariantCulture);
+            horasDuracion = (inicio.AddMonths(cantidad).DayNumber - inicio.DayNumber) * 24;
+        }
+        if (frecuencia is not null && frecuencia.Contains("mes", StringComparison.OrdinalIgnoreCase))
+        {
+            var intervalo = CadaRegex().Match(frecuencia.Trim());
+            var diasMes = horasDuracion / 24;
+            if (!intervalo.Success || diasMes is not > 0) return null;
+            var meses = int.Parse(intervalo.Groups[1].Value, CultureInfo.InvariantCulture);
+            var fin = inicio.AddDays((int)diasMes.Value);
+            var distancia = (fin.Year - inicio.Year) * 12 + fin.Month - inicio.Month;
+            var ultima = distancia / meses;
+            return ultima > 0 && inicio.AddMonths(ultima * meses) >= fin ? ultima : ultima + 1;
+        }
         var horas = Horas(frecuencia, 1);
-        var dias = Horas(duracion, 24);
+        var dias = horasDuracion;
         if (horas is not > 0 || dias is not > 0) return null;
         return Math.Max(1, (int)Math.Ceiling(dias.Value / horas.Value));
     }
@@ -35,8 +54,8 @@ public static partial class IndicacionesVetLink
 
     [GeneratedRegex(@"(\d+(?:[.,]\d+)?)\s*([a-záéíóú]*)", RegexOptions.IgnoreCase)]
     private static partial Regex NumeroRegex();
-    [GeneratedRegex(@"^\d{1,3}\s*h$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^([1-9]\d{0,2})\s*(?:h|d[ií]as?|mes(?:es)?)$", RegexOptions.IgnoreCase)]
     private static partial Regex CadaRegex();
-    [GeneratedRegex(@"^\d{1,3}\s*d[ií]as?$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^([1-9]\d{0,2})\s*(?:d[ií]as?|mes(?:es)?)$", RegexOptions.IgnoreCase)]
     private static partial Regex DuracionRegex();
 }
