@@ -49,6 +49,8 @@ public sealed class AtencionesClinicasController(AppDbContext db) : ControllerBa
         if (dto.Id is Guid previo && previo != Guid.Empty &&
             await db.AtencionesClinicas.AsNoTracking().FirstOrDefaultAsync(x => x.Id == previo, ct) is { } existente)
             return Ok(Map(existente));
+        if (dto.Tipo is not (TipoAtencion.Diagnostico or TipoAtencion.Evolucion))
+            return BadRequest(new { error = "Elegí Diagnóstico o Evolución. Los controles se programan en Prevención." });
         dto.CuentaVeterinarioId = User.CuentaId();
         var error = Validar(dto.Fecha, dto.Tipo, dto.Detalle);
         if (error is not null) return BadRequest(error);
@@ -81,6 +83,8 @@ public sealed class AtencionesClinicasController(AppDbContext db) : ControllerBa
     {
         var a = await db.AtencionesClinicas.FindAsync([id], ct);
         if (a is null) return NotFound();
+        if (dto.Tipo != a.Tipo && dto.Tipo is not (TipoAtencion.Diagnostico or TipoAtencion.Evolucion))
+            return BadRequest(new { error = "Elegí Diagnóstico o Evolución." });
         if (a.Anulado) return Conflict("La atención está anulada.");
         if (dto.Version is int vista && vista != a.Version) return Conflict(new { error = "El registro cambió mientras lo corregías. Revisá la versión actual antes de volver a guardar." });
         var error = Validar(dto.Fecha, dto.Tipo, dto.Detalle);

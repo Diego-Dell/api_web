@@ -33,6 +33,7 @@ public sealed class ActualizarPrevencionDto
 // 1. Completar un control preventivo: versión vista y fecha de realización.
 public sealed class CompletarControlDto
 {
+    [Required, StringLength(1000)] public string Resultado { get; set; } = string.Empty;
     public int Version { get; set; }
     public DateTime FechaRealizacion { get; set; }
 }
@@ -41,4 +42,4 @@ public sealed record PrevencionDto(Guid Id, Guid FichaBovinaId, Guid CuentaVeter
     [property: JsonConverter(typeof(JsonStringEnumConverter))] TipoPrevencion Tipo,
     string Nombre, DateOnly FechaProgramada,
     [property: JsonConverter(typeof(JsonStringEnumConverter))] EstadoPrevencion Estado,
-    DateTime? FechaRealizacion, int Version, decimal? Dosis = null, string? Unidad = null);
+    DateTime? FechaRealizacion, int Version, decimal? Dosis = null, string? Unidad = null, string? Resultado = null);

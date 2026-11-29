@@ -70,13 +70,15 @@ public sealed class PrevencionesController(AppDbContext db) : ControllerBase
 
     // 3. Completar un control: pasa de Pendiente a Realizado y conserva el registro.
     [HttpPost("{id:guid}/completar-control")]
+    [HttpPost("{id:guid}/completar-con-resultado")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> CompletarControl(Guid id, CompletarControlDto dto, CancellationToken cancellationToken)
     {
-        await db.LlamarAsync("select public.completar_control_preventivo(@id, @version, @fecha)", cancellationToken,
+        await db.LlamarAsync("select public.completar_control_con_resultado(@id, @version, @fecha, @resultado)", cancellationToken,
             ("id", id, NpgsqlDbType.Uuid), ("version", dto.Version, NpgsqlDbType.Integer),
+            ("resultado", dto.Resultado.Trim(), NpgsqlDbType.Text),
             ("fecha", DateTimesVetLink.ToUtc(dto.FechaRealizacion), NpgsqlDbType.TimestampTz));
         return NoContent();
     }
@@ -89,6 +91,12 @@ public sealed class PrevencionesController(AppDbContext db) : ControllerBase
     {
         var prevencion = await db.Prevenciones.SingleOrDefaultAsync(x => x.Id == id, cancellationToken);
         if (prevencion is null) return NotFound();
+        if (dto.Tipo == TipoPrevencion.Control && dto.Estado == EstadoPrevencion.Realizada &&
+            (prevencion.Tipo != TipoPrevencion.Control || prevencion.Estado != EstadoPrevencion.Realizada))
+            return BadRequest(new { error = "Completá el control desde Avisos con su resultado." });
+        if (prevencion.Resultado is not null &&
+            (dto.Estado != prevencion.Estado || dto.Tipo != prevencion.Tipo || dto.FichaBovinaId != prevencion.FichaBovinaId))
+            return BadRequest(new { error = "Un control completado se conserva en la ficha del animal." });
         if (prevencion.Estado == EstadoPrevencion.Cancelada && dto.Estado != EstadoPrevencion.Cancelada)
             return BadRequest(new { error = "Una prevención cancelada no se puede reactivar." });
         var validacion = await ValidarResponsable(dto.FichaBovinaId, dto.CuentaVeterinarioId, dto.Tipo, dto.Nombre,
@@ -174,5 +182,5 @@ public sealed class PrevencionesController(AppDbContext db) : ControllerBase
             x.FechaProgramada, x.Estado, x.FechaRealizacion, x.Version);
 
     private static PrevencionDto ToDto(Prevencion x) => new(x.Id, x.FichaBovinaId, x.CuentaVeterinarioId,
-        x.Tipo, x.Nombre, x.FechaProgramada, x.Estado, x.FechaRealizacion, x.Version, x.Dosis, x.Unidad);
+        x.Tipo, x.Nombre, x.FechaProgramada, x.Estado, x.FechaRealizacion, x.Version, x.Dosis, x.Unidad, x.Resultado);
 }

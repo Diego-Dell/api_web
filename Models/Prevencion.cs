@@ -17,6 +17,7 @@ public class Prevencion
     // F5: dosis y unidad indicadas por el veterinario (nulas en prevenciones anteriores).
     public decimal? Dosis { get; set; }
     public string? Unidad { get; set; }
+    public string? Resultado { get; set; }
     public int Version { get; set; } = 1;
     public ICollection<Aplicacion> Aplicaciones { get; set; } = new List<Aplicacion>();
 }
