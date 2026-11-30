@@ -30,6 +30,14 @@ public sealed class ActualizarPrevencionDto
     public DateTime? FechaRealizacion { get; set; }
 }
 
+// F5: dosis de una vacuna o desparasitación programada antes de que fuera obligatoria.
+public sealed class IndicarDosisPrevencionDto
+{
+    public int Version { get; set; }
+    public decimal Dosis { get; set; }
+    [Required, StringLength(30)] public string Unidad { get; set; } = string.Empty;
+}
+
 // 1. Completar un control preventivo: versión vista y fecha de realización.
 public sealed class CompletarControlDto
 {

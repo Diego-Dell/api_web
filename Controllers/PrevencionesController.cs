@@ -83,6 +83,22 @@ public sealed class PrevencionesController(AppDbContext db) : ControllerBase
         return NoContent();
     }
 
+    // 4. Prevenciones anteriores a F5: el veterinario completa la dosis una sola vez.
+    [HttpPost("{id:guid}/indicar-dosis")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> IndicarDosis(Guid id, IndicarDosisPrevencionDto dto, CancellationToken cancellationToken)
+    {
+        var unidad = IndicacionesVetLink.UnidadValida(dto.Unidad);
+        if (dto.Dosis is <= 0 or > 9999999.999m || unidad is null)
+            return BadRequest(new { error = $"Indicá la dosis y una unidad válida ({string.Join(", ", IndicacionesVetLink.Unidades)})." });
+        await db.LlamarAsync("select public.indicar_dosis_prevencion(@id, @version, @dosis, @unidad)", cancellationToken,
+            ("id", id, NpgsqlDbType.Uuid), ("version", dto.Version, NpgsqlDbType.Integer),
+            ("dosis", dto.Dosis, NpgsqlDbType.Numeric), ("unidad", unidad, NpgsqlDbType.Text));
+        return NoContent();
+    }
+
     [HttpPut("{id:guid}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]

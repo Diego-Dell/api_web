@@ -41,6 +41,15 @@ public static partial class IndicacionesVetLink
     }
 
     public static bool FormatoCada(string? texto) => CadaRegex().IsMatch(texto?.Trim() ?? "") || (texto?.Contains("única", StringComparison.OrdinalIgnoreCase) ?? false);
+    // 3. Límite por unidad, igual que la app: 720 horas, 365 días o 24 meses.
+    public static bool DentroDelLimite(string? texto)
+    {
+        var m = NumeroRegex().Match(texto ?? "");
+        if (!m.Success || !int.TryParse(m.Groups[1].Value, out var n)) return true;
+        var u = m.Groups[2].Value.ToLowerInvariant();
+        return n <= (u.StartsWith("mes") ? 24 : u.StartsWith('d') ? 365 : 720);
+    }
+
     public static bool FormatoDuracion(string? texto) => DuracionRegex().IsMatch(texto?.Trim() ?? "");
 
     private static double? Horas(string? texto, double porDefecto)

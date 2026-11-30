@@ -163,6 +163,8 @@ public sealed class TratamientosController(AppDbContext db) : ControllerBase
             return $"La unidad debe ser una de: {string.Join(", ", IndicacionesVetLink.Unidades)}.";
         if (!IndicacionesVetLink.FormatoCada(frecuencia)) return "Elegí un intervalo en horas, días o meses.";
         if (!IndicacionesVetLink.FormatoDuracion(duracion)) return "Indicá la duración en días o meses.";
+        if (!IndicacionesVetLink.DentroDelLimite(frecuencia) || !IndicacionesVetLink.DentroDelLimite(duracion))
+            return "Hasta 720 horas, 365 días o 24 meses.";
         if (inicio == default) return "La fecha de inicio es obligatoria.";
         if (fin < inicio) return "La fecha de fin no puede ser anterior al inicio.";
         return null;

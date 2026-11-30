@@ -120,6 +120,7 @@ app.UseExceptionHandler(errores => errores.Run(async contexto =>
         PostgresErrorCodes.ForeignKeyViolation => (400, "Uno de los registros relacionados no existe o no es de la misma granja."),
         PostgresErrorCodes.CheckViolation or PostgresErrorCodes.NotNullViolation => (400, "Hay datos obligatorios vacíos o fuera de rango."),
         PostgresErrorCodes.RaiseException => (400, postgres!.MessageText),
+        PostgresErrorCodes.UndefinedFunction => (503, "Esta función todavía no está disponible en la base de datos."),
         _ => (500, "Error interno de la API."),
     };
     contexto.Response.StatusCode = estado;
@@ -170,6 +171,7 @@ app.MapGet("/health/base", async (AppDbContext db) =>
         tratamientos_prevencion = await Revisar("select retiro from public.tratamientos limit 0", "202611220002_tratamientos_prevencion.sql"),
         sprint2_cuidados = await Revisar("select id from public.observaciones_cuidados limit 0", "2026-11-24_sprint2_completar.sql"),
         dosis_prevencion = await Revisar("select dosis, unidad from public.prevenciones limit 0", "2026-11-25_dosis_prevencion.sql"),
+        resultado_control = await Revisar("select resultado from public.prevenciones limit 0", "202611290001_resultado_control.sql"),
     });
 }).AllowAnonymous();
 app.MapGet("/", () => conSwagger ? Results.Redirect("/swagger") : Results.Ok(new { servicio = "VetLink API", estado = "ok" })).AllowAnonymous();
