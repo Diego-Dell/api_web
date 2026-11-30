@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using ApiWeb.Data;
+using NpgsqlTypes;
 
 namespace ApiWeb.Controllers;
 
@@ -10,6 +12,15 @@ public static partial class IndicacionesVetLink
 
     public static string? UnidadValida(string? unidad) =>
         Unidades.FirstOrDefault(u => string.Equals(u, unidad?.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    // 1.1. Con el script aplicado, el total sale de la base (la misma función que usa la web).
+    public static async Task<int?> TotalDosisAsync(AppDbContext db, string? frecuencia, string? duracion, DateOnly inicio, CancellationToken ct)
+    {
+        if (!AppDbContext.TotalDosisEnBase) return TotalDosis(frecuencia, duracion, inicio);
+        var valor = await db.LlamarAsync("select public.calcular_total_dosis(@f, @d, @i)", ct,
+            ("f", frecuencia, NpgsqlDbType.Text), ("d", duracion, NpgsqlDbType.Text), ("i", inicio, NpgsqlDbType.Date));
+        return valor is null ? null : Convert.ToInt32(valor, CultureInfo.InvariantCulture);
+    }
 
     // 2. "Cada" en horas ("24 h") y "Duración" en días ("5 días"); "Dosis única" equivale a 1.
     public static int? TotalDosis(string? frecuencia, string? duracion, DateOnly inicio)

@@ -30,6 +30,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         v => v.ToString());
 
     public static bool PrevencionConDosis { get; set; }
+    // El total de dosis se calcula en la base (calcular_total_dosis) cuando el script está aplicado.
+    public static bool TotalDosisEnBase { get; set; }
 
     protected override void OnModelCreating(ModelBuilder m)
     {

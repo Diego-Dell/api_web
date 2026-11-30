@@ -31,8 +31,12 @@ try
         "select count(*) from information_schema.columns where table_schema='public' and table_name='prevenciones' and column_name in ('dosis','unidad')",
         conexionInicial);
     AppDbContext.PrevencionConDosis = Convert.ToInt32(await consulta.ExecuteScalarAsync()) == 2;
+    await using var funcion = new NpgsqlCommand(
+        "select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'calcular_total_dosis'",
+        conexionInicial);
+    AppDbContext.TotalDosisEnBase = Convert.ToInt32(await funcion.ExecuteScalarAsync()) > 0;
 }
-catch (Exception) { AppDbContext.PrevencionConDosis = false; }
+catch (Exception) { AppDbContext.PrevencionConDosis = false; AppDbContext.TotalDosisEnBase = false; }
 
 // 2. PostgreSQL de Supabase con sus tipos enumerados.
 builder.Services.AddHttpContextAccessor();
@@ -160,9 +164,15 @@ app.MapGet("/health/base", async (AppDbContext db) =>
     async Task<string> Revisar(string sql, string archivo)
     {
         try { await db.Database.ExecuteSqlRawAsync(sql); return "aplicado"; }
-        catch (PostgresException e) when (e.SqlState is PostgresErrorCodes.UndefinedColumn or PostgresErrorCodes.UndefinedTable)
+        catch (PostgresException e) when (e.SqlState is PostgresErrorCodes.UndefinedColumn or PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.UndefinedFunction)
         { return $"falta aplicar {archivo}"; }
         catch (PostgresException) { return "aplicado"; }
+    }
+    // 13. Scripts anotados en migraciones_vetlink (vacío si todavía no existe el registro).
+    async Task<string[]> Registrados()
+    {
+        try { return await db.Database.SqlQueryRaw<string>("select nombre as \"Value\" from public.migraciones_vetlink order by nombre").ToArrayAsync(); }
+        catch (Exception) { return []; }
     }
     return Results.Ok(new
     {
@@ -172,6 +182,12 @@ app.MapGet("/health/base", async (AppDbContext db) =>
         sprint2_cuidados = await Revisar("select id from public.observaciones_cuidados limit 0", "2026-11-24_sprint2_completar.sql"),
         dosis_prevencion = await Revisar("select dosis, unidad from public.prevenciones limit 0", "2026-11-25_dosis_prevencion.sql"),
         resultado_control = await Revisar("select resultado from public.prevenciones limit 0", "202611290001_resultado_control.sql"),
+        // Funciones: se busca su firma en el catálogo, sin ejecutarlas.
+        completar_control = await Revisar("select 'public.completar_control_con_resultado(uuid,integer,timestamptz,text)'::regprocedure", "202611290001_resultado_control.sql"),
+        indicar_dosis = await Revisar("select 'public.indicar_dosis_prevencion(uuid,integer,numeric,text)'::regprocedure", "2026-11-30_dosis_prevenciones_anteriores.sql"),
+        total_dosis = await Revisar("select 'public.calcular_total_dosis(text,text,date)'::regprocedure", "2026-11-30_total_dosis_y_registro.sql"),
+        total_dosis_en_uso = AppDbContext.TotalDosisEnBase,
+        scripts_registrados = await Registrados(),
     });
 }).AllowAnonymous();
 app.MapGet("/", () => conSwagger ? Results.Redirect("/swagger") : Results.Ok(new { servicio = "VetLink API", estado = "ok" })).AllowAnonymous();
