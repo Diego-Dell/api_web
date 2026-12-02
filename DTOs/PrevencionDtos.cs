@@ -6,6 +6,7 @@ namespace ApiWeb.DTOs;
 
 public sealed class CrearPrevencionDto
 {
+    public Guid? Id { get; set; }
     public Guid FichaBovinaId { get; set; }
     public Guid CuentaVeterinarioId { get; set; }
     [JsonConverter(typeof(JsonStringEnumConverter)), EnumDataType(typeof(TipoPrevencion))]
@@ -19,6 +20,7 @@ public sealed class CrearPrevencionDto
 
 public sealed class ActualizarPrevencionDto
 {
+    [Range(1, int.MaxValue)] public int Version { get; set; }
     public Guid FichaBovinaId { get; set; }
     public Guid CuentaVeterinarioId { get; set; }
     [JsonConverter(typeof(JsonStringEnumConverter)), EnumDataType(typeof(TipoPrevencion))]

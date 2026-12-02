@@ -52,15 +52,22 @@ public sealed class FichasBovinasController(AppDbContext db) : ControllerBase
         if (error is not null) return BadRequest(error);
         if (!await db.Granjas.AnyAsync(g => g.Id == dto.GranjaId, ct))
             return BadRequest("La granja indicada no existe.");
+        await using var operacion = await CreacionIdempotente.Iniciar(db, dto.Id, "fichas_bovinas", ct);
+        if (dto.Id is Guid previo && await db.FichasBovinas.AsNoTracking().FirstOrDefaultAsync(x => x.Id == previo, ct) is { } existente)
+        {
+            if (existente.GranjaId != dto.GranjaId) return Conflict(new { error = "El identificador pertenece a otra granja." });
+            return Ok(Map(existente));
+        }
         if (await Duplicada(dto.GranjaId, dto.Identificacion.Trim(), null, ct))
             return BadRequest("La identificación ya existe en esta granja.");
-        var f = new FichaBovina { GranjaId = dto.GranjaId };
+        var f = new FichaBovina { Id = dto.Id ?? Guid.NewGuid(), GranjaId = dto.GranjaId };
         Aplicar(f, dto.Identificacion, dto.Nombre, dto.Raza, dto.Etapa,
             dto.Nacimiento, dto.NacimientoEstimado);
         db.FichasBovinas.Add(f);
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateException ex) when (EsDuplicado(ex))
         { return BadRequest("La identificación ya existe en esta granja."); }
+        await operacion.CommitAsync(ct);
         return CreatedAtAction(nameof(Obtener), new { id = f.Id }, Map(f));
     }
 
@@ -74,6 +81,7 @@ public sealed class FichasBovinasController(AppDbContext db) : ControllerBase
         var f = await db.FichasBovinas.FindAsync([id], ct);
         if (f is null) return NotFound();
         if (f.FechaBaja is not null) return Conflict("La ficha ya fue dada de baja.");
+        if (dto.Version != f.Version) return Conflict(new { error = "La ficha cambió. Actualizá sus datos antes de volver a guardar." });
         var rol = await RolActual(f.GranjaId, ct);
         if (!PermisosFicha.PuedeEditar(rol, f.Etapa, dto.Etapa)) return Forbid();
         var error = Validar(dto.Identificacion, dto.Etapa, dto.Nacimiento);
@@ -96,6 +104,7 @@ public sealed class FichasBovinasController(AppDbContext db) : ControllerBase
         var f = await db.FichasBovinas.FindAsync([id], ct);
         if (f is null) return NotFound();
         if (f.FechaBaja is not null) return Conflict("La ficha ya fue dada de baja.");
+        if (dto.Version != f.Version) return Conflict(new { error = "La ficha cambió. Actualizá sus datos antes de volver a guardar." });
         if (!PermisosFicha.PuedeCambiarEtapa(await RolActual(f.GranjaId, ct))) return Forbid();
         if (dto.Etapa is null || !Enum.IsDefined(dto.Etapa.Value)) return BadRequest("La etapa no es válida.");
         f.Etapa = dto.Etapa.Value;
@@ -119,10 +128,11 @@ public sealed class FichasBovinasController(AppDbContext db) : ControllerBase
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> DarDeBaja(Guid id, [FromQuery] string? motivo,
-        [FromQuery] DateOnly? fecha, CancellationToken ct)
+        [FromQuery] DateOnly? fecha, [FromQuery] int? version, CancellationToken ct)
     {
         var f = await db.FichasBovinas.FindAsync([id], ct);
         if (f is null) return NotFound();
+        if (version is null || version != f.Version) return Conflict(new { error = "La ficha cambió. Actualizá antes de darla de baja." });
         // 2. La fecha de baja la elige quien la registra; no puede ser futura.
         if (fecha > DateOnly.FromDateTime(DateTime.UtcNow)) return BadRequest("La fecha de baja no puede ser futura.");
         if (f.FechaBaja is null)

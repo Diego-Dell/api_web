@@ -75,14 +75,14 @@ public sealed class AplicacionesController(AppDbContext db) : ControllerBase
         var aplicacion = await db.Aplicaciones.SingleOrDefaultAsync(x => x.Id == id, cancellationToken);
         if (aplicacion is null) return NotFound();
         if (aplicacion.Anulado) return BadRequest(new { error = "No se puede modificar una aplicación anulada." });
-        if (dto.Version is int vista && vista != aplicacion.Version)
+        if (dto.Version is not int vista || vista != aplicacion.Version)
             return Conflict(new { error = "El registro cambió mientras lo corregías. Revisá la versión actual antes de volver a guardar." });
         var fecha = DateTimesVetLink.ToUtc(dto.FechaHoraReal);
         if (fecha == default || fecha > DateTime.UtcNow.AddMinutes(5))
             return BadRequest(new { error = "La fecha real es obligatoria y no puede estar en el futuro." });
         // F2: la corrección no cambia la dosis indicada por el veterinario.
         var indicada = aplicacion.TratamientoId is Guid tid
-            ? await db.Tratamientos.AsNoTracking().Where(x => x.Id == tid).Select(x => new { Dosis = (decimal?)x.Dosis, x.Unidad }).FirstOrDefaultAsync(cancellationToken)
+            ? await db.Tratamientos.AsNoTracking().Where(x => x.Id == tid).Select(x => new { Dosis = (decimal?)x.Dosis, Unidad = (string?)x.Unidad }).FirstOrDefaultAsync(cancellationToken)
             : !AppDbContext.PrevencionConDosis ? null
             : await db.Prevenciones.AsNoTracking().Where(x => x.Id == aplicacion.PrevencionId).Select(x => new { x.Dosis, x.Unidad }).FirstOrDefaultAsync(cancellationToken);
         if (indicada?.Dosis is decimal d && (dto.Dosis != d || !string.Equals(dto.Unidad.Trim(), indicada.Unidad, StringComparison.OrdinalIgnoreCase)))

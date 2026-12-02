@@ -68,7 +68,7 @@ public sealed class ObservacionesCuidadosController(AppDbContext db) : Controlle
         var o = await db.ObservacionesCuidados.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (o is null) return NotFound();
         if (o.Anulado) return BadRequest(new { error = "No se puede corregir una observación anulada." });
-        if (dto.Version is int vista && vista != o.Version)
+        if (dto.Version is not int vista || vista != o.Version)
             return Conflict(new { error = "El registro cambió mientras lo corregías. Revisá la versión actual antes de volver a guardar." });
         db.CorreccionesCuidados.Add(new CorreccionCuidado
         {

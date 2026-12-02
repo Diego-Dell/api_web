@@ -42,18 +42,17 @@ public sealed class TratamientosController(AppDbContext db) : ControllerBase
         var error = Validar(dto.Medicamento, dto.Dosis, dto.Unidad, dto.Via,
             dto.Frecuencia, dto.Inicio, dto.Duracion, null);
         if (error is not null) return BadRequest(new { error });
-        // RF-07: un reintento del celular devuelve la misma indicación vigente en vez de duplicarla.
-        var veterinario = User.CuentaId();
-        var previa = await db.Tratamientos.AsNoTracking().FirstOrDefaultAsync(x =>
-            x.FichaBovinaId == dto.FichaBovinaId && x.AtencionClinicaId == dto.AtencionClinicaId &&
-            x.CuentaVeterinarioId == veterinario && x.Medicamento == dto.Medicamento.Trim() &&
-            x.Inicio == dto.Inicio && x.FechaFin == null && !x.Anulado, ct);
-        if (previa is not null) return Ok(Map(previa));
-
+        await using var operacion = await CreacionIdempotente.Iniciar(db, dto.Id, "tratamientos", ct);
+        if (dto.Id is Guid previo && await db.Tratamientos.AsNoTracking().FirstOrDefaultAsync(x => x.Id == previo, ct) is { } existente)
+        {
+            if (existente.FichaBovinaId != dto.FichaBovinaId) return Conflict(new { error = "El identificador ya pertenece a otro registro." });
+            return Ok(Map(existente));
+        }
         // 2. La función de Supabase valida veterinario activo, atención del mismo animal y datos.
         var id = await GuardarIndicacion(dto.FichaBovinaId, dto.AtencionClinicaId, dto.Medicamento, dto.Dosis,
             dto.Unidad, dto.Via, dto.Frecuencia, dto.Inicio, dto.Duracion, dto.Retiro, null, null, null, null, ct);
         var t = await db.Tratamientos.AsNoTracking().FirstAsync(x => x.Id == id, ct);
+        await operacion.CommitAsync(ct);
         return CreatedAtAction(nameof(Obtener), new { id }, Map(t));
     }
 
@@ -66,6 +65,12 @@ public sealed class TratamientosController(AppDbContext db) : ControllerBase
     public async Task<ActionResult<TratamientoDto>> Reemplazar(Guid id, TratamientoReemplazarDto dto,
         CancellationToken ct)
     {
+        await using var operacion = await CreacionIdempotente.Iniciar(db, dto.Id, "tratamientos", ct);
+        if (dto.Id is Guid previo && await db.Tratamientos.AsNoTracking().FirstOrDefaultAsync(x => x.Id == previo, ct) is { } existente)
+        {
+            if (existente.AnteriorId != id) return Conflict(new { error = "El identificador ya pertenece a otra indicación." });
+            return Ok(Map(existente));
+        }
         var anterior = await db.Tratamientos.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
         if (anterior is null) return NotFound();
         var error = Validar(dto.Medicamento, dto.Dosis, dto.Unidad, dto.Via,
@@ -75,6 +80,7 @@ public sealed class TratamientosController(AppDbContext db) : ControllerBase
             dto.Dosis, dto.Unidad, dto.Via, dto.Frecuencia, dto.Inicio, dto.Duracion, dto.Retiro,
             id, dto.Version, dto.FechaFinAnterior, dto.MotivoFinAnterior, ct);
         var t = await db.Tratamientos.AsNoTracking().FirstAsync(x => x.Id == nueva, ct);
+        await operacion.CommitAsync(ct);
         return CreatedAtAction(nameof(Obtener), new { id = nueva }, Map(t));
     }
 
@@ -119,6 +125,7 @@ public sealed class TratamientosController(AppDbContext db) : ControllerBase
     {
         var t = await db.Tratamientos.FindAsync([id], ct);
         if (t is null) return NotFound();
+        if (dto.Version != t.Version) return Conflict(new { error = "El registro cambió. Actualizá antes de guardar." });
         if (t.Anulado) return Conflict("El tratamiento está anulado.");
         var error = Validar(dto.Medicamento, dto.Dosis, dto.Unidad, dto.Via,
             dto.Frecuencia, dto.Inicio, dto.Duracion, dto.FechaFin);

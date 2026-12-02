@@ -36,14 +36,12 @@ public sealed class PrevencionesController(AppDbContext db) : ControllerBase
     public async Task<ActionResult<PrevencionDto>> Create(CrearPrevencionDto dto, CancellationToken cancellationToken)
     {
         if (!Enum.IsDefined(dto.Tipo)) return BadRequest(new { error = "El tipo de prevención no es válido." });
-        // RF-07: un reintento del celular devuelve la misma prevención pendiente en vez de duplicarla.
-        var veterinario = User.CuentaId();
-        var previa = await db.Prevenciones.AsNoTracking().FirstOrDefaultAsync(x =>
-            x.FichaBovinaId == dto.FichaBovinaId && x.CuentaVeterinarioId == veterinario && x.Tipo == dto.Tipo &&
-            x.Nombre == dto.Nombre.Trim() && x.FechaProgramada == dto.FechaProgramada &&
-            x.Estado == EstadoPrevencion.Pendiente, cancellationToken);
-        if (previa is not null) return Ok(ToDto(previa));
-
+        await using var operacion = await CreacionIdempotente.Iniciar(db, dto.Id, "prevenciones", cancellationToken);
+        if (dto.Id is Guid previo && await db.Prevenciones.AsNoTracking().FirstOrDefaultAsync(x => x.Id == previo, cancellationToken) is { } existente)
+        {
+            if (existente.FichaBovinaId != dto.FichaBovinaId) return Conflict(new { error = "El identificador ya pertenece a otro registro." });
+            return Ok(ToDto(existente));
+        }
         // 2. La función de Supabase toma al veterinario del token y deja la prevención Pendiente.
         // F5: vacuna y desparasitación llevan dosis y unidad de la lista.
         string? unidad = null;
@@ -65,6 +63,7 @@ public sealed class PrevencionesController(AppDbContext db) : ControllerBase
                 ("ficha", dto.FichaBovinaId, NpgsqlDbType.Uuid), ("tipo", dto.Tipo.ToString(), NpgsqlDbType.Text),
                 ("nombre", dto.Nombre, NpgsqlDbType.Text), ("fecha", dto.FechaProgramada, NpgsqlDbType.Date)))!;
         var prevencion = await db.Prevenciones.AsNoTracking().FirstAsync(x => x.Id == id, cancellationToken);
+        await operacion.CommitAsync(cancellationToken);
         return CreatedAtAction(nameof(GetById), new { id }, ToDto(prevencion));
     }
 
@@ -107,6 +106,7 @@ public sealed class PrevencionesController(AppDbContext db) : ControllerBase
     {
         var prevencion = await db.Prevenciones.SingleOrDefaultAsync(x => x.Id == id, cancellationToken);
         if (prevencion is null) return NotFound();
+        if (dto.Version != prevencion.Version) return Conflict(new { error = "El registro cambió. Actualizá antes de guardar." });
         if (dto.Tipo == TipoPrevencion.Control && dto.Estado == EstadoPrevencion.Realizada &&
             (prevencion.Tipo != TipoPrevencion.Control || prevencion.Estado != EstadoPrevencion.Realizada))
             return BadRequest(new { error = "Completá el control desde Avisos con su resultado." });

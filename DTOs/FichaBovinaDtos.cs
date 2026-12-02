@@ -5,6 +5,7 @@ namespace ApiWeb.DTOs;
 
 public sealed class FichaBovinaCrearDto
 {
+    public Guid? Id { get; set; }
     [Required] public Guid GranjaId { get; set; }
     [Required, MaxLength(50)] public string Identificacion { get; set; } = string.Empty;
     [MaxLength(120)] public string? Nombre { get; set; }
@@ -16,6 +17,7 @@ public sealed class FichaBovinaCrearDto
 
 public sealed class FichaBovinaActualizarDto
 {
+    [Range(1, int.MaxValue)] public int Version { get; set; }
     [Required, MaxLength(50)] public string Identificacion { get; set; } = string.Empty;
     [MaxLength(120)] public string? Nombre { get; set; }
     [MaxLength(120)] public string? Raza { get; set; }
@@ -35,5 +37,6 @@ public sealed class BajaFichaDto
 
 public sealed class EtapaFichaDto
 {
+    [Range(1, int.MaxValue)] public int Version { get; set; }
     [Required] public Etapa? Etapa { get; set; }
 }

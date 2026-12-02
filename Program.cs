@@ -177,6 +177,8 @@ app.MapGet("/health/base", async (AppDbContext db) =>
     return Results.Ok(new
     {
         base_de_datos = "conectada",
+        identidad_dispositivo = await Revisar("select 'public.identidad_creacion_api()'::regprocedure", "202612010001_identidad_registros.sql"),
+        fichas_con_control_version = true,
         script_api = await Revisar("select version from public.fichas_bovinas limit 0", "2026-11-22_api_web.sql"),
         tratamientos_prevencion = await Revisar("select retiro from public.tratamientos limit 0", "202611220002_tratamientos_prevencion.sql"),
         sprint2_cuidados = await Revisar("select id from public.observaciones_cuidados limit 0", "2026-11-24_sprint2_completar.sql"),

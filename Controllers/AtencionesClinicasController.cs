@@ -86,7 +86,7 @@ public sealed class AtencionesClinicasController(AppDbContext db) : ControllerBa
         if (dto.Tipo != a.Tipo && dto.Tipo is not (TipoAtencion.Diagnostico or TipoAtencion.Evolucion))
             return BadRequest(new { error = "Elegí Diagnóstico o Evolución." });
         if (a.Anulado) return Conflict("La atención está anulada.");
-        if (dto.Version is int vista && vista != a.Version) return Conflict(new { error = "El registro cambió mientras lo corregías. Revisá la versión actual antes de volver a guardar." });
+        if (dto.Version is not int vista || vista != a.Version) return Conflict(new { error = "El registro cambió mientras lo corregías. Revisá la versión actual antes de volver a guardar." });
         var error = Validar(dto.Fecha, dto.Tipo, dto.Detalle);
         if (error is not null) return BadRequest(error);
         Aplicar(a, dto.Fecha, dto.Tipo, dto.Detalle);

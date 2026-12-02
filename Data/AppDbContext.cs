@@ -35,6 +35,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
     protected override void OnModelCreating(ModelBuilder m)
     {
+        // RNF-06: concurrent writes fail atomically instead of overwriting another edit.
+        foreach (var tipo in new[] { typeof(FichaBovina), typeof(AtencionClinica), typeof(EventoReproductivo), typeof(Tratamiento), typeof(Prevencion), typeof(Aplicacion), typeof(ObservacionCuidado) })
+            m.Entity(tipo).Property<int>("Version").IsConcurrencyToken();
         base.OnModelCreating(m);
 
         // 3. Tablas de Supabase.
